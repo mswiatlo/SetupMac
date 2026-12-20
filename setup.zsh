@@ -29,6 +29,7 @@ SSH_CONFIG=$HOME/.ssh/config
 ITERM_PLIST=$HOME/Library/Preferences/com.googlecode.iterm2.plist
 ITERM_PROFILES_SRC=$HOME/.config/iterm2/profiles.json        # deployed by chezmoi
 ITERM_DYNAMIC_DIR="$HOME/Library/Application Support/iTerm2/DynamicProfiles"
+ITERM_DYNAMIC_FILE="$ITERM_DYNAMIC_DIR/setupmac-profiles.json"
 ITERM_DEFAULT_GUID=05F2634C-C9F3-438D-80E7-D9D61E9DE240      # "Default"
 ITERM_HOTKEY_GUID=10F3EE3E-F5F1-4F36-BEDC-B7436B9F8B43       # "Hotkey Window" (Option-`)
 
@@ -446,6 +447,8 @@ do_vim() {
 
 check_iterm() {
   iterm_profile_known $ITERM_DEFAULT_GUID && iterm_profile_known $ITERM_HOTKEY_GUID || return 1
+  # Installed copy must match the dotfiles version (so profile fixes reach machines already set up).
+  [[ ! -f $ITERM_DYNAMIC_FILE ]] || cmp -s $ITERM_DYNAMIC_FILE $ITERM_PROFILES_SRC || return 1
   [[ $(defaults read com.googlecode.iterm2 "Default Bookmark Guid" 2>/dev/null) == $ITERM_DEFAULT_GUID ]] || return 1
   is_marked iterm-hotkey
 }
@@ -453,8 +456,10 @@ do_iterm() {
   if ! iterm_profile_static $ITERM_DEFAULT_GUID || ! iterm_profile_static $ITERM_HOTKEY_GUID; then
     [[ -f $ITERM_PROFILES_SRC ]] || { err "$ITERM_PROFILES_SRC missing — run the dotfiles step first"; return 1; }
     mkdir -p $ITERM_DYNAMIC_DIR
-    cp $ITERM_PROFILES_SRC "$ITERM_DYNAMIC_DIR/setupmac-profiles.json"
-    ok "Installed Default + Hotkey Window as iTerm2 Dynamic Profiles"
+    cmp -s $ITERM_PROFILES_SRC $ITERM_DYNAMIC_FILE && ok "iTerm2 Dynamic Profiles already up to date" || {
+      cp $ITERM_PROFILES_SRC $ITERM_DYNAMIC_FILE
+      ok "Installed Default + Hotkey Window as iTerm2 Dynamic Profiles (iTerm2 reloads them automatically)"
+    }
   else
     ok "Both profiles already exist in iTerm2's own settings; not adding dynamic copies"
   fi
