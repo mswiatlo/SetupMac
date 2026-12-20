@@ -217,12 +217,23 @@ do_homebrew() {
   fi
 }
 
-check_claude() { has_app Claude && command -v claude >/dev/null; }
+claude_cli() { command -v claude >/dev/null 2>&1 || [[ -x $HOME/.local/bin/claude ]]; }
+check_claude() { has_app Claude && claude_cli; }
 do_claude() {
   load_brew || return 1
-  has_app Claude || brew install --cask claude || return 1
-  command -v claude >/dev/null || brew install --cask claude-code || return 1
-  info "Claude Code is now available as 'claude' — handy if a later step needs help."
+  if ! has_app Claude; then
+    # Homebrew is the only scriptable source for the desktop app (claude.ai's download link blocks scripts).
+    if ! brew install --cask claude && ! HOMEBREW_DOWNLOAD_CONCURRENCY=1 brew install --cask claude; then
+      warn "Homebrew couldn't download the Claude app."
+      open https://claude.ai/download
+      wait_user "Download Claude from the page that just opened and drag it into Applications."
+    fi
+  fi
+  if ! claude_cli; then
+    info "Installing Claude Code with Anthropic's native installer (auto-updates, goes to ~/.local/bin)…"
+    curl -fsSL https://claude.ai/install.sh | bash || return 1
+  fi
+  info "Claude Code is now available as 'claude' (~/.local/bin is on PATH once the dotfiles are applied)."
 }
 
 check_appstore() { is_marked appstore; }

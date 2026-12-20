@@ -1,6 +1,7 @@
 # SetupMac Brewfile — installed by `setup.zsh` (step "packages") via `brew bundle --no-upgrade`.
 # Order of preference: brew formula (CLI) → Mac App Store (mas) → brew cask (GUI not on the App Store).
-# MacTeX is installed in its own step (it's ~6 GB); Microsoft apps come from Company Portal.
+# MacTeX is installed in its own step (it's ~6 GB); Microsoft apps come from Company Portal;
+# Claude Code comes from Anthropic's native installer (claude step), not brew.
 #
 # The trailing "# app:", "# cmd:", "# file:" and "# bundle:" comments are read by setup.zsh to spot apps that
 # are already present but weren't installed by brew/mas (e.g. dragged into /Applications), so it can
@@ -35,7 +36,6 @@ cask "homerow"              # app: Homerow.app
 cask "discord"              # app: Discord.app
 cask "signal"               # app: Signal.app
 cask "claude"               # app: Claude.app
-cask "claude-code"          # cmd: claude
 cask "font-powerline-symbols"  # file: ~/Library/Fonts/PowerlineSymbols.otf   (iTerm2 profiles use it)
 
 # --- Mac App Store ----------------------------------------------------------

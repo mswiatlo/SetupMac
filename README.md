@@ -41,7 +41,9 @@ detect are remembered in `~/.local/state/setupmac/done`.
   the script tries `brew install --cask --adopt`; if that fails it leaves the app alone. App Store
   entries count as done when an app with the same bundle ID is present. `brew bundle` runs with
   `--no-upgrade`; run `brew upgrade` yourself when you want updates.
-- **Claude Code** counts as installed if `claude` is on your PATH (e.g. from the native installer).
+- **Claude:** Claude Code is installed with Anthropic's native installer (`curl -fsSL https://claude.ai/install.sh | bash`),
+  which keeps itself updated. The desktop app comes from Homebrew; if that download fails, the script opens
+  claude.ai/download and waits while you drag the app into Applications.
 - **SSH:** the script appends a marked block to `~/.ssh/config` (Keychain/agent defaults and
   port 7999 for gitlab.cern.ch) rather than managing the file, so private host entries stay out of the dotfiles.
 - **iTerm2:** both profiles (Default and the Option-\` Hotkey Window) live in the dotfiles at
