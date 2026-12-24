@@ -48,6 +48,13 @@ GIT_HOSTS=(
   "gitlab.triumf.ca|22|https://gitlab.triumf.ca/-/user_settings/ssh_keys"
 )
 
+# Remote machines (entries in ~/.ssh/config.d/hosts from the dotfiles):
+# ssh alias|how the key gets there (copy = ssh-copy-id, web = paste on a page)|host or page|note
+REMOTE_HOSTS=(
+  "uchicago|web|https://af.uchicago.edu/|In your Analysis Facility profile, paste the key into the 'SSH public key' box and save; it can take a few minutes to work."
+  "isabel2|copy|isabel2.triumf.ca|isabel2 is only reachable on-site or over the TRIUMF VPN."
+)
+
 MAIL_ACCOUNTS=(TRIUMF UBC CERN Gmail Gformal)
 MS_APPS=("Microsoft Teams" "Microsoft OneNote" "Microsoft Word" "Microsoft Excel" "Microsoft PowerPoint")
 SIGNIN_APPS=($MS_APPS Slack Mattermost Discord Signal WhatsApp Things3 Claude)
@@ -64,6 +71,7 @@ STEPS=(
   "sshkey|Shell & dotfiles|SSH key + ~/.ssh/config defaults"
   "dotfiles|Shell & dotfiles|chezmoi dotfiles applied"
   "gitkeys|Shell & dotfiles|SSH key registered on GitHub, CERN & TRIUMF GitLab"
+  "hostkeys|Shell & dotfiles|SSH key on remote machines (uchicago, isabel2)"
   "tmux|Shell & dotfiles|tmux plugins (tpm)"
   "vim|Shell & dotfiles|Vim plugins (Vundle)"
   "iterm|Shell & dotfiles|iTerm2 profiles (Default + Hotkey Window)"
@@ -371,7 +379,11 @@ Host *
     IdentityFile ~/.ssh/id_ed25519
 # <<< setupmac <<<"
 
-check_sshkey() { [[ -f $SSH_KEY && -f $SSH_KEY.pub ]] && grep -qs '# >>> setupmac >>>' $SSH_CONFIG; }
+SSH_INCLUDE='Include ~/.ssh/config.d/*'
+check_sshkey() {
+  [[ -f $SSH_KEY && -f $SSH_KEY.pub ]] && grep -qs '# >>> setupmac >>>' $SSH_CONFIG &&
+    grep -qxF -- $SSH_INCLUDE $SSH_CONFIG
+}
 do_sshkey() {
   mkdir -p -m 700 $HOME/.ssh
   if [[ ! -f $SSH_KEY ]]; then
@@ -383,6 +395,14 @@ do_sshkey() {
     print -r -- $SSH_BLOCK >> $SSH_CONFIG
     chmod 600 $SSH_CONFIG
     info "Appended Keychain/agent defaults and the CERN GitLab port (7999) to ~/.ssh/config"
+  fi
+  # Shared host entries (uchicago, isabel2) come from the dotfiles in ~/.ssh/config.d/.
+  # Include must be at the top: after a Host line it would only apply to that host.
+  if ! grep -qxF -- $SSH_INCLUDE $SSH_CONFIG; then
+    local tmp=$(mktemp)
+    { print -r -- "# Shared hosts from the dotfiles (chezmoi)"; print -r -- $SSH_INCLUDE; print; cat $SSH_CONFIG; } > $tmp &&
+      cat $tmp > $SSH_CONFIG && rm -f $tmp
+    info "Added '$SSH_INCLUDE' to the top of ~/.ssh/config"
   fi
   ssh-add --apple-use-keychain $SSH_KEY </dev/tty
 }
@@ -422,6 +442,39 @@ do_gitkeys() {
     [[ $host == *triumf* ]] && note=" (gitlab.triumf.ca may only answer on-site or over the TRIUMF VPN.)"
     wait_user "Your public key is on the clipboard. Add it on $host — its SSH keys page just opened.$note" || continue
     ssh_accepts $host $port && ok "$host accepts your key" || warn "$host still rejects the key"
+  done
+}
+
+host_accepts() { ssh -o BatchMode=yes -o ConnectTimeout=6 -o StrictHostKeyChecking=accept-new $1 true >/dev/null 2>&1 </dev/null; }
+check_hostkeys() {
+  local h host how target note
+  for h in $REMOTE_HOSTS; do
+    IFS='|' read -r host how target note <<< "$h"
+    host_accepts $host || return 1
+  done
+}
+do_hostkeys() {
+  local h host how target note
+  [[ -f $SSH_KEY.pub ]] || { err "No public key — run the sshkey step first"; return 1; }
+  for h in $REMOTE_HOSTS; do
+    IFS='|' read -r host how target note <<< "$h"
+    if host_accepts $host; then ok "$host accepts your key"; continue; fi
+    if ssh -G $host 2>/dev/null | grep -qx "hostname $host"; then
+      err "$host isn't in your SSH config — run the dotfiles and sshkey steps first"; continue
+    fi
+    case $how in
+      copy)
+        until nc -z -G 5 $target 22 >/dev/null 2>&1; do
+          wait_user "Can't reach $target. $note Connect, then press Enter." || continue 2
+        done
+        info "Copying your key to $host — enter your $host password when asked."
+        ssh-copy-id -i $SSH_KEY.pub $host </dev/tty ;;
+      web)
+        pbcopy < $SSH_KEY.pub
+        open $target
+        wait_user "Your public key is on the clipboard. $note" || continue ;;
+    esac
+    host_accepts $host && ok "$host accepts your key" || warn "$host still doesn't accept the key"
   done
 }
 

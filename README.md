@@ -29,7 +29,7 @@ This installs the Xcode Command Line Tools, clones this repo to `~/Code/SetupMac
 |---|---|
 | Foundations | Xcode CLT · Homebrew · Claude app + Claude Code · App Store sign-in |
 | Installs | `brew bundle` of the [Brewfile](Brewfile) · MacTeX (latest) + `tlmgr update` · Teams/OneNote/Word/Excel/PowerPoint via Company Portal |
-| Shell & dotfiles | SSH key + `~/.ssh/config` defaults · `chezmoi init --apply` · key on GitHub / gitlab.cern.ch / gitlab.triumf.ca · tmux plugins · Vim plugins · iTerm2 profiles |
+| Shell & dotfiles | SSH key + `~/.ssh/config` defaults · `chezmoi init --apply` · key on GitHub / gitlab.cern.ch / gitlab.triumf.ca · key on uchicago and isabel2 · tmux plugins · Vim plugins · iTerm2 profiles |
 | Python & ROOT | pyenv Python 3 · venv / pyenv-virtualenv / ROOT / PyROOT test |
 | System preferences | en_CA + 24-hour clock + metric · Greek keyboard |
 | Accounts & apps (manual) | Mail accounts · Mail sort order · Safari Vimari · VS Code Settings Sync · CERN eduVPN · Stats & Homerow settings · app sign-ins (incl. Microsoft apps with the TRIUMF account) · Homerow/Stats permissions · widgets |
@@ -47,7 +47,11 @@ detect are remembered in `~/.local/state/setupmac/done`.
   which keeps itself updated. The desktop app comes from Homebrew; if that download fails, the script opens
   claude.ai/download and waits while you drag the app into Applications.
 - **SSH:** the script appends a marked block to `~/.ssh/config` (Keychain/agent defaults and
-  port 7999 for gitlab.cern.ch) rather than managing the file, so private host entries stay out of the dotfiles.
+  port 7999 for gitlab.cern.ch) and adds `Include ~/.ssh/config.d/*` at the top. Hosts you use
+  everywhere (uchicago, isabel2) live in the dotfiles as `~/.ssh/config.d/hosts`; private ones
+  (e.g. alma9) stay in `~/.ssh/config`. The `hostkeys` step puts your key on each remote machine:
+  `ssh-copy-id` for isabel2 (needs the TRIUMF VPN off-site), and the af.uchicago.edu profile page
+  for uchicago.
 - **iTerm2:** both profiles (Default and the Option-\` Hotkey Window) live in the dotfiles at
   `~/.config/iterm2/profiles.json` and are installed as iTerm2 Dynamic Profiles.
 - **PyROOT** comes with Homebrew's `root`, so it imports with Homebrew's Python, not pyenv's.
