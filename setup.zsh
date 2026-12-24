@@ -9,6 +9,7 @@
 #   ./setup.zsh --step <id>     run one step, even if it is already done
 #   ./setup.zsh --reset <id>    forget a manually-confirmed step so it is asked again
 #   ./setup.zsh --list          list step ids
+#   ./setup.zsh --export-stats  save this Mac's Stats settings into the dotfiles
 
 emulate -R zsh
 setopt no_nomatch extended_glob
@@ -30,6 +31,9 @@ ITERM_PLIST=$HOME/Library/Preferences/com.googlecode.iterm2.plist
 ITERM_PROFILES_SRC=$HOME/.config/iterm2/profiles.json        # deployed by chezmoi
 ITERM_DYNAMIC_DIR="$HOME/Library/Application Support/iTerm2/DynamicProfiles"
 ITERM_DYNAMIC_FILE="$ITERM_DYNAMIC_DIR/setupmac-profiles.json"
+
+STATS_DOMAIN=eu.exelban.Stats
+STATS_SETTINGS=$HOME/.config/stats/eu.exelban.Stats.plist   # deployed by chezmoi
 ITERM_DEFAULT_GUID=05F2634C-C9F3-438D-80E7-D9D61E9DE240      # "Default"
 ITERM_HOTKEY_GUID=10F3EE3E-F5F1-4F36-BEDC-B7436B9F8B43       # "Hotkey Window" (Option-`)
 
@@ -69,6 +73,7 @@ STEPS=(
   "vscode|Accounts & apps|VS Code Settings Sync (extensions)"
   "eduvpn|Accounts & apps|CERN eduVPN configured"
   "signins|Accounts & apps|Sign in to apps"
+  "stats|Accounts & apps|Stats settings (modules, widgets, sensors)"
   "permissions|Accounts & apps|Homerow & Stats permissions / login items"
   "widgets|Accounts & apps|Notification & Control Center widgets"
 )
@@ -594,10 +599,64 @@ do_signins() {
   mark_done signins
 }
 
+# Stats settings: everything except machine-specific keys (install ID, timestamps, version,
+# window/menu-bar pixel positions). Modes: export <in> <out> | check <file> <in> | merge <file> <in> <out>
+STATS_PY='
+import plistlib, sys
+SKIP_PREFIX = ("NSStatusItem ", "NSWindow Frame ", "NSToolbar Configuration ")
+SKIP = {"remote_id", "remote_tokens_migrated_to_keychain", "support_pending", "support_pending_ts",
+        "support_ts", "updater_check_ts", "updater_install_ts", "version", "runAtLoginInitialized"}
+def load(p):
+    try:
+        with open(p, "rb") as f: return plistlib.load(f)
+    except Exception: return {}
+def portable(d): return {k: v for k, v in d.items() if k not in SKIP and not k.startswith(SKIP_PREFIX)}
+mode = sys.argv[1]
+if mode == "export":
+    with open(sys.argv[3], "wb") as f: plistlib.dump(portable(load(sys.argv[2])), f, sort_keys=True)
+elif mode == "check":
+    want, have = load(sys.argv[2]), load(sys.argv[3])
+    sys.exit(0 if want and all(have.get(k) == v for k, v in want.items()) else 1)
+elif mode == "merge":
+    have = load(sys.argv[3]); have.update(load(sys.argv[2]))
+    with open(sys.argv[4], "wb") as f: plistlib.dump(have, f)
+'
+stats_py() { /usr/bin/python3 -I -c "$STATS_PY" "$@"; }
+stats_current() { defaults export $STATS_DOMAIN $1 2>/dev/null || : > $1; }   # current prefs → file
+
+export_stats() {
+  local src dest tmp=$(mktemp)
+  src=$(chezmoi source-path 2>/dev/null) || { err "chezmoi isn't set up"; return 1; }
+  dest=$src/dot_config/stats/eu.exelban.Stats.plist
+  stats_current $tmp
+  [[ -s $tmp ]] || { err "No Stats settings found on this Mac"; return 1; }
+  mkdir -p ${dest:h}
+  stats_py export $tmp $dest || return 1
+  plutil -convert xml1 $dest
+  ok "Saved Stats settings to $dest"
+  info "Review and commit: git -C $src diff -- dot_config/stats && chezmoi apply ~/.config/stats"
+}
+
+check_stats() {
+  [[ -f $STATS_SETTINGS ]] || return 1
+  local tmp=$(mktemp); stats_current $tmp
+  stats_py check $STATS_SETTINGS $tmp
+}
+do_stats() {
+  [[ -f $STATS_SETTINGS ]] || { err "$STATS_SETTINGS missing — run the dotfiles step first"; return 1; }
+  has_app Stats || { err "Stats isn't installed — run the packages step first"; return 1; }
+  local tmp=$(mktemp) merged=$(mktemp) running=0
+  pgrep -xq Stats && { running=1; osascript -e 'quit app "Stats"'; sleep 2; }
+  stats_current $tmp
+  stats_py merge $STATS_SETTINGS $tmp $merged && defaults import $STATS_DOMAIN $merged || return 1
+  ok "Stats settings restored from the dotfiles"
+  open -a Stats
+}
+
 check_permissions() { is_marked permissions; }
 do_permissions() {
   open -a Homerow; open -a Stats
-  wait_user "Homerow: grant Accessibility when asked and set your shortcut. Stats: Settings → tick 'Start at login', choose menu-bar modules." &&
+  wait_user "Homerow: grant Accessibility when asked and set your shortcut. Stats: check Settings → 'Start at login' is ticked (your modules/widgets were restored in the stats step)." &&
     mark_done permissions
 }
 
@@ -667,7 +726,7 @@ walk() {
   print; print_status
 }
 
-usage() { sed -n '2,12s/^# \{0,1\}//p' $SCRIPT_PATH; }
+usage() { sed -n '2,13s/^# \{0,1\}//p' $SCRIPT_PATH; }
 
 load_brew
 case ${1:-} in
@@ -675,6 +734,7 @@ case ${1:-} in
   --status)  print_status ;;
   --list)    for id in $STEP_IDS; do printf "%-13s %s\n" $id "${STEP_DESC[$id]}"; done ;;
   --step)    [[ -n ${STEP_DESC[$2]} ]] || { err "Unknown step '$2' (see --list)"; exit 2; }; run_step $2 ;;
+  --export-stats) export_stats ;;
   --reset)   [[ -n ${STEP_DESC[$2]} ]] || { err "Unknown step '$2' (see --list)"; exit 2; }
              unmark $2; [[ $2 == iterm ]] && unmark iterm-hotkey; ok "Reset $2" ;;
   -h|--help) usage ;;

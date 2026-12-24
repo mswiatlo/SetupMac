@@ -19,6 +19,7 @@ This installs the Xcode Command Line Tools, clones this repo to `~/Code/SetupMac
 ./setup.zsh --step vim   # run one step, even if it's already done
 ./setup.zsh --reset mailsort   # forget a manually-confirmed step
 ./setup.zsh --list
+./setup.zsh --export-stats   # save this Mac's Stats settings into the dotfiles
 ```
 
 ## What it does
@@ -30,7 +31,7 @@ This installs the Xcode Command Line Tools, clones this repo to `~/Code/SetupMac
 | Shell & dotfiles | SSH key + `~/.ssh/config` defaults · `chezmoi init --apply` · key on GitHub / gitlab.cern.ch / gitlab.triumf.ca · tmux plugins · Vim plugins · iTerm2 profiles |
 | Python & ROOT | pyenv Python 3 · venv / pyenv-virtualenv / ROOT / PyROOT test |
 | System preferences | en_CA + 24-hour clock + metric · Greek keyboard |
-| Accounts & apps (manual) | Mail accounts · Mail sort order · Safari Vimari · VS Code Settings Sync · CERN eduVPN · app sign-ins (incl. Microsoft apps with the TRIUMF account) · Homerow/Stats permissions · widgets |
+| Accounts & apps (manual) | Mail accounts · Mail sort order · Safari Vimari · VS Code Settings Sync · CERN eduVPN · Stats settings · app sign-ins (incl. Microsoft apps with the TRIUMF account) · Homerow/Stats permissions · widgets |
 
 Manual steps open the right app or settings pane and wait for you; ones the script can't
 detect are remembered in `~/.local/state/setupmac/done`.
@@ -49,3 +50,7 @@ detect are remembered in `~/.local/state/setupmac/done`.
 - **iTerm2:** both profiles (Default and the Option-\` Hotkey Window) live in the dotfiles at
   `~/.config/iterm2/profiles.json` and are installed as iTerm2 Dynamic Profiles.
 - **PyROOT** comes with Homebrew's `root`, so it imports with Homebrew's Python, not pyenv's.
+- **Stats:** its settings (modules, widgets, order, colors, sensors) live in the dotfiles at
+  `~/.config/stats/eu.exelban.Stats.plist` and are merged into Stats' preferences by the `stats` step.
+  Machine-specific entries (install ID, timestamps, version, window/menu-bar positions) are left out.
+  After changing Stats settings, run `./setup.zsh --export-stats` and commit the dotfiles.
