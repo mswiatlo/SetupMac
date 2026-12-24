@@ -606,7 +606,7 @@ do_signins() {
 
 # App settings (Stats, Homerow): everything except machine-specific keys (install IDs, counters,
 # timestamps, versions, window/menu-bar pixel positions, Sparkle updater state).
-# Modes: export <in> <out> | check <file> <in> | merge <file> <in> <out>
+# Modes: export <in> <out> | check <file> <in> | diff <file> <in> | merge <file> <in> <out>
 SETTINGS_PY='
 import plistlib, sys
 SKIP_PREFIX = ("NSStatusItem ", "NSWindow Frame ", "NSToolbar Configuration ", "SU")
@@ -625,6 +625,12 @@ if mode == "export":
 elif mode == "check":
     want, have = load(sys.argv[2]), load(sys.argv[3])
     sys.exit(0 if want and all(have.get(k) == v for k, v in want.items()) else 1)
+elif mode == "diff":
+    want, have = load(sys.argv[2]), load(sys.argv[3])
+    for k, v in sorted(want.items()):
+        if have.get(k) != v:
+            got = have[k] if k in have else "<missing>"
+            print("    %s: wanted %.50r, have %.50r" % (k, v, got))
 elif mode == "merge":
     have = load(sys.argv[3]); have.update(load(sys.argv[2]))
     with open(sys.argv[4], "wb") as f: plistlib.dump(have, f)
@@ -651,12 +657,35 @@ restore_app_settings() {
   app_info $1 || return 1
   [[ -f $APP_FILE ]] || { err "$APP_FILE missing — run the dotfiles step first"; return 1; }
   has_app $APP_NAME || { err "$APP_NAME isn't installed — run the packages step first"; return 1; }
-  local tmp=$(mktemp) merged=$(mktemp)
-  pgrep -xq $APP_NAME && { osascript -e "quit app \"$APP_NAME\""; sleep 2; }
+  local tmp=$(mktemp) merged=$(mktemp) now=$(mktemp) i bad
+
+  # The app must be fully gone, or it writes its old settings back on exit.
+  if pgrep -xq $APP_NAME; then
+    info "Quitting $APP_NAME…"
+    osascript -e "quit app \"$APP_NAME\"" >/dev/null 2>&1
+    for i in {1..20}; do pgrep -xq $APP_NAME || break; sleep 0.5; done
+    pgrep -xq $APP_NAME && { pkill -x $APP_NAME; sleep 1; }
+    pgrep -xq $APP_NAME && { err "$APP_NAME won't quit; quit it by hand and re-run this step"; return 1; }
+  fi
+
   prefs_current $APP_DOMAIN $tmp
   settings_py merge $APP_FILE $tmp $merged && defaults import $APP_DOMAIN $merged || return 1
+  prefs_current $APP_DOMAIN $now
+  bad=$(settings_py diff $APP_FILE $now)
+  [[ -z $bad ]] || { err "These $APP_NAME settings didn't take:"; print -r -- $bad; return 1; }
   ok "$APP_NAME settings restored from the dotfiles"
+
+  # Start the app and make sure it keeps them.
   open -a $APP_NAME
+  sleep 5
+  prefs_current $APP_DOMAIN $now
+  bad=$(settings_py diff $APP_FILE $now)
+  if [[ -n $bad ]]; then
+    warn "$APP_NAME changed these settings when it started:"
+    print -r -- $bad
+    return 1
+  fi
+  ok "$APP_NAME kept the settings after starting"
 }
 export_app_settings() {   # [step-id ...]  (default: all)
   local src id e tmp dest ids=("$@")
